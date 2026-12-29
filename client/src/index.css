@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sys-bg: #07101f;
+  --color-sys-panel: #0e1a2e;
+  --color-sys-border: #2f6fb0;
+  --color-sys-accent: #39b4ff;
+  --color-sys-heading: #8fd3ff;
+  --color-sys-text: #eaf4ff;
+  --color-sys-muted: #9fb4d1;
+  --color-sys-gold: #ffd36b;
+  --color-sys-boss: #ff9db0;
+  --font-sans: "Rajdhani", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+    background-color: #07101f;
+    color: #eaf4ff;
+    font-family: "Rajdhani", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(57, 180, 255, 0.12), transparent 55%),
+      linear-gradient(180deg, #07101f 0%, #050b16 100%);
+  }
+
+  :focus-visible {
+    outline: 2px solid #39b4ff;
+    outline-offset: 2px;
+  }
+}
+
+.system-panel {
+  background-color: #0e1a2e;
+  border: 1px solid #2f6fb0;
+  border-radius: 12px;
+  box-shadow:
+    0 0 22px rgba(57, 180, 255, 0.16),
+    inset 0 0 18px rgba(47, 111, 176, 0.12);
+}
+
+.system-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 100ms ease;
+}
+
+.system-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
