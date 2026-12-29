@@ -1,18 +1,5 @@
 import axios from 'axios';
-
-const TOKEN_KEY = 'system_auth_token';
-
-export function getStoredToken() {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setStoredToken(token) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-  }
-}
+import { getCachedToken } from '../utils/tokenStorage';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -23,7 +10,7 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = getStoredToken();
+  const token = getCachedToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -31,5 +18,11 @@ api.interceptors.request.use((config) => {
 });
 
 export function extractErrorMessage(err, fallback = 'Something went wrong. Please try again.') {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return 'No internet connection. Reconnect and try again.';
+  }
+  if (err?.code === 'ERR_NETWORK' && !err?.response) {
+    return 'Unable to reach the System server. Check your internet connection.';
+  }
   return err?.response?.data?.message || err?.message || fallback;
 }

@@ -2,20 +2,37 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import SystemPanel from './SystemPanel';
 
-function FullscreenStatus({ message, actionLabel, onAction }) {
+function FullscreenStatus({
+  message,
+  actionLabel,
+  onAction,
+  secondaryLabel,
+  onSecondary,
+}) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[390px] items-center justify-center px-4 py-8 sm:max-w-[440px]">
+    <div className="safe-page mx-auto flex min-h-dvh w-full max-w-[390px] items-center justify-center sm:max-w-[440px]">
       <SystemPanel title="System Sync" className="w-full text-center">
         <p className="py-4 text-base font-medium text-sys-text">{message}</p>
-        {onAction && (
-          <button
-            type="button"
-            onClick={onAction}
-            className="system-btn w-full border border-sys-accent bg-sys-accent/15 px-4 text-sm uppercase text-sys-heading hover:bg-sys-accent/25"
-          >
-            {actionLabel}
-          </button>
-        )}
+        <div className="space-y-2">
+          {onAction && (
+            <button
+              type="button"
+              onClick={onAction}
+              className="system-btn w-full border border-sys-accent bg-sys-accent/15 px-4 text-sm uppercase text-sys-heading hover:bg-sys-accent/25"
+            >
+              {actionLabel}
+            </button>
+          )}
+          {onSecondary && (
+            <button
+              type="button"
+              onClick={onSecondary}
+              className="system-btn w-full border border-sys-border bg-sys-bg/80 px-4 text-sm uppercase text-sys-muted hover:text-sys-text"
+            >
+              {secondaryLabel}
+            </button>
+          )}
+        </div>
       </SystemPanel>
     </div>
   );
@@ -35,6 +52,8 @@ export function ProtectedRoute() {
         message={authError}
         actionLabel="Retry Sync"
         onAction={refreshUser}
+        secondaryLabel="Sign Out"
+        onSecondary={logout}
       />
     );
   }

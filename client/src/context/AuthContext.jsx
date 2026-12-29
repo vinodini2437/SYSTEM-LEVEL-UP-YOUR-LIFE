@@ -1,17 +1,25 @@
+import { Capacitor } from '@capacitor/core';
+import { SplashScreen } from '@capacitor/splash-screen';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, extractErrorMessage, getStoredToken, setStoredToken } from '../api/client';
+import { api, extractErrorMessage } from '../api/client';
+import {
+  clearStoredToken,
+  getCachedToken,
+  initTokenStorage,
+  setStoredToken,
+} from '../utils/tokenStorage';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => getStoredToken());
-  const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
+  const [token, setToken] = useState(() => getCachedToken());
+  const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
   const [levelUpNotice, setLevelUpNotice] = useState(null);
 
-  const logout = useCallback(() => {
-    setStoredToken(null);
+  const logout = useCallback(async () => {
+    await clearStoredToken();
     setToken(null);
     setUser(null);
     setAuthError('');
@@ -33,12 +41,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshUser = useCallback(async () => {
-    const activeToken = getStoredToken();
+    const activeToken = getCachedToken() ?? (await initTokenStorage());
     if (!activeToken) {
+      setToken(null);
       setLoading(false);
       return null;
     }
 
+    setToken(activeToken);
     try {
       setLoading(true);
       const { data } = await api.get('/auth/me');
@@ -47,7 +57,7 @@ export function AuthProvider({ children }) {
       return data.user;
     } catch (err) {
       if (err?.response?.status === 401) {
-        logout();
+        await logout();
       } else {
         setAuthError(extractErrorMessage(err, 'Unable to verify your session.'));
       }
@@ -58,16 +68,33 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   useEffect(() => {
-    if (getStoredToken()) {
-      refreshUser();
-    } else {
-      setLoading(false);
+    let active = true;
+
+    async function hydrateAuth() {
+      const stored = await initTokenStorage();
+      if (!active) return;
+
+      if (stored) {
+        setToken(stored);
+        await refreshUser();
+      } else {
+        setLoading(false);
+      }
+
+      if (Capacitor.isNativePlatform()) {
+        SplashScreen.hide().catch(() => {});
+      }
     }
+
+    hydrateAuth();
+    return () => {
+      active = false;
+    };
   }, [refreshUser]);
 
   const login = useCallback(async ({ email, password }) => {
     const { data } = await api.post('/auth/login', { email, password });
-    setStoredToken(data.token);
+    await setStoredToken(data.token);
     setToken(data.token);
     setUser(data.user);
     setAuthError('');
@@ -76,7 +103,7 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async ({ username, email, password }) => {
     const { data } = await api.post('/auth/register', { username, email, password });
-    setStoredToken(data.token);
+    await setStoredToken(data.token);
     setToken(data.token);
     setUser(data.user);
     setAuthError('');

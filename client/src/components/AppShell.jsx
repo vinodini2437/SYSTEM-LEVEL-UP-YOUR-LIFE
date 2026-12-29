@@ -12,7 +12,7 @@ export default function AppShell() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col sm:max-w-[440px] md:max-w-[520px]">
-      <header className="sticky top-0 z-20 border-b border-sys-border/70 bg-sys-bg/95 px-4 py-3 backdrop-blur-md">
+      <header className="safe-top sticky top-0 z-20 border-b border-sys-border/70 bg-sys-bg/95 px-4 pb-3 pt-3 backdrop-blur-md">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -38,13 +38,13 @@ export default function AppShell() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 pb-24 pt-4">
+      <main className="safe-main flex-1 px-4 pt-4">
         <Outlet />
       </main>
 
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-0 left-1/2 z-30 w-full max-w-[390px] -translate-x-1/2 border-t border-sys-border bg-sys-panel/95 px-3 py-2 shadow-[0_-4px_20px_rgba(7,16,31,0.85)] backdrop-blur-md sm:max-w-[440px] md:max-w-[520px]"
+        className="safe-bottom fixed bottom-0 left-1/2 z-30 w-full max-w-[390px] -translate-x-1/2 border-t border-sys-border bg-sys-panel/95 px-3 py-2 shadow-[0_-4px_20px_rgba(7,16,31,0.85)] backdrop-blur-md sm:max-w-[440px] md:max-w-[520px]"
       >
         <ul className="grid grid-cols-3 gap-2">
           {navItems.map((item) => (

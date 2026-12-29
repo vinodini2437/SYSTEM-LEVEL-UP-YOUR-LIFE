@@ -22,7 +22,9 @@ export function errorHandler(err, req, res, _next) {
   }
 
   const statusCode = err?.statusCode || 500;
-  const message = statusCode < 500 ? err.message : 'Internal server error';
+  const exposeMessage =
+    statusCode < 500 || statusCode === 502 || statusCode === 503 || statusCode === 504;
+  const message = exposeMessage ? err.message : 'Internal server error';
   if (statusCode >= 500) {
     console.error(err);
   }

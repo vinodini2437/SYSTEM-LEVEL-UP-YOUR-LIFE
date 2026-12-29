@@ -35,7 +35,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center px-4 py-8 sm:max-w-[440px]">
+    <div className="safe-page mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center sm:max-w-[440px]">
       <div className="mb-5 text-center">
         <p className="text-xs font-semibold uppercase tracking-[0.26em] text-sys-accent">
           Notification

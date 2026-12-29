@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildAllowedOrigins, isOriginAllowed } from './config/cors.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import aiRouter from './routes/ai.js';
@@ -25,18 +26,12 @@ export function createApp() {
     next();
   });
 
-  const allowedOrigins = env.clientUrl
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const allowedOrigins = buildAllowedOrigins(env.clientUrl);
 
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
-          return callback(null, true);
-        }
-        return callback(null, false);
+        return callback(null, isOriginAllowed(origin, allowedOrigins));
       },
     })
   );
