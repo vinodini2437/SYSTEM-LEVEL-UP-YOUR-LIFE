@@ -64,3 +64,35 @@
 .system-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
+
+@keyframes system-levelup-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    box-shadow: 0 0 0 rgba(255, 211, 107, 0);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0) scale(1.01);
+    box-shadow: 0 0 28px rgba(255, 211, 107, 0.38);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 20px rgba(255, 211, 107, 0.22);
+  }
+}
+
+.system-levelup-card {
+  animation: system-levelup-enter 600ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .system-levelup-card {
+    animation: none;
+  }
+
+  .system-btn {
+    transition: none;
+  }
+}

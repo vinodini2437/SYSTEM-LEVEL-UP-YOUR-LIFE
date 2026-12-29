@@ -29,5 +29,5 @@ export async function deleteQuest(id) {
 
 export async function completeQuest(id) {
   const { data } = await api.patch(`/quests/${id}/complete`);
-  return data.quest;
+  return data;
 }

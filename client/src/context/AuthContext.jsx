@@ -8,12 +8,28 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getStoredToken());
   const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
   const [authError, setAuthError] = useState('');
+  const [levelUpNotice, setLevelUpNotice] = useState(null);
 
   const logout = useCallback(() => {
     setStoredToken(null);
     setToken(null);
     setUser(null);
     setAuthError('');
+    setLevelUpNotice(null);
+  }, []);
+
+  const setUserData = useCallback((nextUser) => {
+    if (nextUser) {
+      setUser(nextUser);
+    }
+  }, []);
+
+  const triggerLevelUp = useCallback((notice) => {
+    setLevelUpNotice(notice);
+  }, []);
+
+  const dismissLevelUp = useCallback(() => {
+    setLevelUpNotice(null);
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -74,11 +90,15 @@ export function AuthProvider({ children }) {
         token,
         loading,
         authError,
+        levelUpNotice,
         isAuthenticated: Boolean(user && token),
         login,
         register,
         logout,
         refreshUser,
+        setUserData,
+        triggerLevelUp,
+        dismissLevelUp,
       }}
     >
       {children}

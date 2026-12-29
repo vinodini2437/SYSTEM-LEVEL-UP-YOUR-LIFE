@@ -1,8 +1,47 @@
+import { useCallback, useEffect, useState } from 'react';
+import { extractErrorMessage } from '../api/client';
+import { fetchStatus } from '../api/status';
+import LevelUpBanner from '../components/LevelUpBanner';
 import SystemPanel from '../components/SystemPanel';
 import { useAuth } from '../context/AuthContext';
 
+function formatLogTimestamp(isoDate) {
+  if (!isoDate) return '';
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function StatusPage() {
-  const { user } = useAuth();
+  const { user, levelUpNotice, setUserData, dismissLevelUp } = useAuth();
+  const [recentXpLogs, setRecentXpLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadStatus = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const data = await fetchStatus();
+      if (data?.user) {
+        setUserData(data.user);
+      }
+      setRecentXpLogs(data?.recentXpLogs ?? []);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Unable to load Hunter Status.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [setUserData]);
+
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
 
   const level = user?.level ?? 1;
   const xp = user?.xp ?? 0;
@@ -19,9 +58,26 @@ export default function StatusPage() {
 
   return (
     <div className="space-y-4">
+      {levelUpNotice && (
+        <LevelUpBanner notice={levelUpNotice} onDismiss={dismissLevelUp} />
+      )}
+
+      {error && (
+        <SystemPanel title="Sync Warning">
+          <p className="text-sm text-sys-boss">{error}</p>
+          <button
+            type="button"
+            onClick={loadStatus}
+            className="system-btn mt-3 w-full border border-sys-accent bg-sys-accent/20 px-4 text-sm uppercase text-sys-heading hover:bg-sys-accent/30"
+          >
+            Retry Sync
+          </button>
+        </SystemPanel>
+      )}
+
       <SystemPanel
         title="Status Window"
-        subtitle="LIVE DATABASE PROFILE"
+        subtitle={user?.username ? `HUNTER // ${user.username}` : 'LIVE DATABASE PROFILE'}
         badge={
           <span className="rounded-lg border border-sys-gold/60 bg-sys-gold/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-sys-gold">
             Rank {user?.rank ?? 'E'}
@@ -50,9 +106,16 @@ export default function StatusPage() {
               {xp} / {xpToNext} XP
             </span>
           </div>
-          <div className="h-3 w-full overflow-hidden rounded-full border border-sys-border/70 bg-sys-bg">
+          <div
+            role="progressbar"
+            aria-label="Experience progress"
+            aria-valuenow={xp}
+            aria-valuemin={0}
+            aria-valuemax={xpToNext}
+            className="h-3 w-full overflow-hidden rounded-full border border-sys-border/70 bg-sys-bg"
+          >
             <div
-              className="h-full bg-sys-accent shadow-[0_0_10px_#39b4ff] transition-all"
+              className="h-full bg-sys-accent shadow-[0_0_10px_#39b4ff] transition-[width] duration-500 motion-reduce:transition-none"
               style={{ width: `${xpPercent}%` }}
             />
           </div>
@@ -61,28 +124,59 @@ export default function StatusPage() {
 
       <SystemPanel title="Attributes" subtitle="HUNTER STATS">
         <div className="space-y-3">
-          {statList.map((stat) => (
-            <div key={stat.key}>
-              <div className="mb-1 flex items-center justify-between text-sm font-semibold">
-                <span className="uppercase tracking-wider text-sys-text">{stat.label}</span>
-                <span className="text-sys-heading">{stat.value}</span>
+          {statList.map((stat) => {
+            const barPercent = stat.value > 0 ? Math.min(100, Math.max(8, stat.value * 5)) : 0;
+            return (
+              <div key={stat.key}>
+                <div className="mb-1 flex items-center justify-between text-sm font-semibold">
+                  <span className="uppercase tracking-wider text-sys-text">{stat.label}</span>
+                  <span className="text-sys-heading">{stat.value}</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full border border-sys-border/50 bg-sys-bg">
+                  <div
+                    className="h-full bg-sys-accent/85 transition-[width] duration-500 motion-reduce:transition-none"
+                    style={{ width: `${barPercent}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full border border-sys-border/50 bg-sys-bg">
-                <div
-                  className="h-full bg-sys-accent/80"
-                  style={{ width: `${Math.min(100, stat.value)}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </SystemPanel>
 
-      <SystemPanel title="Phase 1 Active">
-        <p className="text-sm text-sys-muted">
-          Signed in as <span className="font-semibold text-sys-text">{user?.email}</span>.
-          Quest XP progression and automated level-up calculations will activate in Phases 2 and 3.
-        </p>
+      <SystemPanel title="Recent XP Gains" subtitle="SYSTEM LOG">
+        {loading ? (
+          <p className="py-2 text-sm text-sys-muted">Loading XP log...</p>
+        ) : recentXpLogs.length === 0 ? (
+          <p className="py-2 text-sm text-sys-muted">
+            No XP gained yet. Complete a quest in the Quests tab to earn XP and stat points.
+          </p>
+        ) : (
+          <ul className="divide-y divide-sys-border/40">
+            {recentXpLogs.map((log) => (
+              <li key={log.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-sys-text">
+                    {log.questTitle || 'Completed Quest'}
+                  </p>
+                  <p className="text-xs text-sys-muted">
+                    {log.questStat ? (
+                      <span className="uppercase">{log.questStat}</span>
+                    ) : (
+                      <span>Archived</span>
+                    )}
+                    {log.questDifficulty && <span> · Rank {log.questDifficulty}</span>}
+                    {log.createdAt && <span> · {formatLogTimestamp(log.createdAt)}</span>}
+                  </p>
+                </div>
+
+                <span className="shrink-0 rounded-md border border-sys-accent/50 bg-sys-accent/15 px-2.5 py-1 text-xs font-bold tracking-wider text-sys-heading">
+                  +{log.amount} XP
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </SystemPanel>
     </div>
   );

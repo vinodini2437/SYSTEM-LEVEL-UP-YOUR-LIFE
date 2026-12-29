@@ -8,15 +8,18 @@ import {
   updateQuest,
 } from '../api/quests';
 import ConfirmDialog from '../components/ConfirmDialog';
+import LevelUpBanner from '../components/LevelUpBanner';
 import QuestCard from '../components/QuestCard';
 import QuestFormModal from '../components/QuestFormModal';
 import SystemPanel from '../components/SystemPanel';
 import { QUEST_STATUSES, QUEST_TYPES } from '../constants/quests';
+import { useAuth } from '../context/AuthContext';
 
 const TYPE_FILTERS = [{ value: 'all', label: 'All' }, ...QUEST_TYPES];
 const STATUS_FILTERS = [{ value: 'all', label: 'All' }, ...QUEST_STATUSES];
 
 export default function QuestsPage() {
+  const { levelUpNotice, setUserData, triggerLevelUp, dismissLevelUp } = useAuth();
   const [quests, setQuests] = useState([]);
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -73,7 +76,18 @@ export default function QuestsPage() {
     try {
       setActionError('');
       setCompletingId(quest.id);
-      await completeQuest(quest.id);
+      const result = await completeQuest(quest.id);
+      if (result?.user) {
+        setUserData(result.user);
+      }
+      if (result?.leveledUp && result?.user) {
+        triggerLevelUp({
+          fromLevel: result.previousLevel,
+          toLevel: result.user.level,
+          rank: result.user.rank,
+          xpGained: result.xpLog?.amount ?? quest.xpReward,
+        });
+      }
       await loadQuests();
     } catch (err) {
       setActionError(extractErrorMessage(err, 'Unable to complete quest.'));
@@ -172,6 +186,10 @@ export default function QuestsPage() {
           </div>
         </div>
       </SystemPanel>
+
+      {levelUpNotice && (
+        <LevelUpBanner notice={levelUpNotice} onDismiss={dismissLevelUp} />
+      )}
 
       {actionError && (
         <div

@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 import { Quest, formatQuest } from '../models/Quest.js';
+import { formatUser } from '../models/User.js';
+import { formatXpLog } from '../models/XpLog.js';
+import { completeQuestWithXp } from '../services/questCompletion.js';
 import {
   createHttpError,
   parseQuestFilters,
@@ -95,26 +98,18 @@ export async function completeQuest(req, res, next) {
   try {
     assertValidObjectId(req.params.id);
 
-    const completed = await Quest.findOneAndUpdate(
-      { _id: req.params.id, userId: req.userId, status: 'pending' },
-      { $set: { status: 'done', completedAt: new Date() } },
-      { new: true }
-    );
-
-    if (!completed) {
-      const existing = await Quest.findOne({
-        _id: req.params.id,
-        userId: req.userId,
-      }).select('status');
-
-      if (existing) {
-        throw createHttpError(409, 'Quest is already completed');
-      }
-      throw createHttpError(404, 'Quest not found');
-    }
+    const result = await completeQuestWithXp({
+      questId: req.params.id,
+      userId: req.userId,
+    });
 
     return res.status(200).json({
-      quest: formatQuest(completed),
+      quest: formatQuest(result.quest),
+      user: formatUser(result.user),
+      xpLog: formatXpLog(result.xpLog),
+      previousLevel: result.previousLevel,
+      levelsGained: result.levelsGained,
+      leveledUp: result.levelsGained > 0,
     });
   } catch (err) {
     return next(err);
