@@ -4,6 +4,7 @@ import {
   QUEST_STATS,
   QUEST_STATUSES,
   QUEST_TYPES,
+  getDefaultBossHp,
 } from '../constants/quests.js';
 
 const questSchema = new mongoose.Schema(
@@ -68,6 +69,16 @@ const questSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    bossMaxHp: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
+    bossCurrentHp: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
     completedAt: {
       type: Date,
       default: null,
@@ -81,6 +92,14 @@ const questSchema = new mongoose.Schema(
 questSchema.index({ userId: 1, status: 1, createdAt: -1 });
 
 export function formatQuest(quest) {
+  const isBoss = quest.type === 'boss';
+  const maxHp = isBoss ? quest.bossMaxHp ?? getDefaultBossHp(quest.difficulty) : null;
+  const currentHp = isBoss
+    ? quest.status === 'done'
+      ? 0
+      : quest.bossCurrentHp ?? maxHp
+    : null;
+
   return {
     id: quest._id.toString(),
     userId: quest.userId.toString(),
@@ -92,6 +111,8 @@ export function formatQuest(quest) {
     xpReward: quest.xpReward,
     status: quest.status,
     dueDate: quest.dueDate ?? null,
+    bossMaxHp: maxHp,
+    bossCurrentHp: currentHp,
     completedAt: quest.completedAt ?? null,
     createdAt: quest.createdAt,
     updatedAt: quest.updatedAt,

@@ -1,10 +1,15 @@
 import mongoose from 'mongoose';
+import { getDefaultBossHp } from '../constants/quests.js';
 import { Quest, formatQuest } from '../models/Quest.js';
 import { formatUser } from '../models/User.js';
 import { formatXpLog } from '../models/XpLog.js';
-import { completeQuestWithXp } from '../services/questCompletion.js';
+import {
+  completeQuestWithXp,
+  strikeBossQuestWithXp,
+} from '../services/questCompletion.js';
 import {
   createHttpError,
+  parseBossStrikeInput,
   parseQuestFilters,
   parseQuestPayload,
 } from '../utils/questInput.js';
@@ -54,15 +59,37 @@ export async function updateQuest(req, res, next) {
     assertValidObjectId(req.params.id);
     const updates = parseQuestPayload(req.body, { partial: true });
 
+    const existing = await Quest.findOne({
+      _id: req.params.id,
+      userId: req.userId,
+    });
+
+    if (!existing) {
+      throw createHttpError(404, 'Quest not found');
+    }
+
+    const nextType = updates.type ?? existing.type;
+    const nextDifficulty = updates.difficulty ?? existing.difficulty;
+
+    if (nextType === 'boss') {
+      const nextMaxHp = getDefaultBossHp(nextDifficulty);
+      if (existing.type !== 'boss') {
+        updates.bossMaxHp = nextMaxHp;
+        updates.bossCurrentHp = existing.status === 'done' ? 0 : nextMaxHp;
+      } else if (updates.difficulty && existing.status === 'pending') {
+        updates.bossMaxHp = nextMaxHp;
+        updates.bossCurrentHp = Math.min(existing.bossCurrentHp ?? nextMaxHp, nextMaxHp);
+      }
+    } else if (existing.type === 'boss') {
+      updates.bossMaxHp = null;
+      updates.bossCurrentHp = null;
+    }
+
     const quest = await Quest.findOneAndUpdate(
       { _id: req.params.id, userId: req.userId },
       { $set: updates },
       { new: true, runValidators: true }
     );
-
-    if (!quest) {
-      throw createHttpError(404, 'Quest not found');
-    }
 
     return res.status(200).json({
       quest: formatQuest(quest),
@@ -107,6 +134,32 @@ export async function completeQuest(req, res, next) {
       quest: formatQuest(result.quest),
       user: formatUser(result.user),
       xpLog: formatXpLog(result.xpLog),
+      previousLevel: result.previousLevel,
+      levelsGained: result.levelsGained,
+      leveledUp: result.levelsGained > 0,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function strikeBossQuest(req, res, next) {
+  try {
+    assertValidObjectId(req.params.id);
+    const damage = parseBossStrikeInput(req.body);
+
+    const result = await strikeBossQuestWithXp({
+      questId: req.params.id,
+      userId: req.userId,
+      damage,
+    });
+
+    return res.status(200).json({
+      defeated: result.defeated,
+      damageDealt: result.damageDealt,
+      quest: formatQuest(result.quest),
+      user: result.user ? formatUser(result.user) : null,
+      xpLog: result.xpLog ? formatXpLog(result.xpLog) : null,
       previousLevel: result.previousLevel,
       levelsGained: result.levelsGained,
       leveledUp: result.levelsGained > 0,

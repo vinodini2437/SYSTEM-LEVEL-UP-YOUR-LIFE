@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { getEffectiveStreak } from '../utils/streaks.js';
 
 const statSchema = new mongoose.Schema(
   {
@@ -65,6 +66,11 @@ const userSchema = new mongoose.Schema(
       type: streakSchema,
       default: () => ({}),
     },
+    bossesDefeated: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,
@@ -86,11 +92,8 @@ export function formatUser(user) {
       fitness: user.stats?.fitness ?? 0,
       discipline: user.stats?.discipline ?? 0,
     },
-    streak: {
-      current: user.streak?.current ?? 0,
-      longest: user.streak?.longest ?? 0,
-      lastCompletedDate: user.streak?.lastCompletedDate ?? null,
-    },
+    streak: getEffectiveStreak(user.streak),
+    bossesDefeated: user.bossesDefeated ?? 0,
     createdAt: user.createdAt,
   };
 }

@@ -12,7 +12,9 @@ function formatShortDate(dateValue) {
 export default function QuestCard({
   quest,
   completing = false,
+  striking = false,
   onComplete,
+  onStrike,
   onEdit,
   onDelete,
 }) {
@@ -20,6 +22,11 @@ export default function QuestCard({
   const isDone = quest.status === 'done';
   const dueLabel = formatShortDate(quest.dueDate);
   const completedLabel = formatShortDate(quest.completedAt);
+  const bossMaxHp = isBoss ? quest.bossMaxHp ?? 100 : null;
+  const bossCurrentHp = isBoss ? (isDone ? 0 : quest.bossCurrentHp ?? bossMaxHp) : null;
+  const bossHpPercent = isBoss
+    ? Math.max(0, Math.min(100, Math.round((bossCurrentHp / bossMaxHp) * 100)))
+    : 0;
 
   return (
     <article
@@ -85,11 +92,47 @@ export default function QuestCard({
         </div>
       )}
 
+      {isBoss && (
+        <div className="mt-3 rounded-lg border border-sys-boss/40 bg-sys-bg/70 p-2.5">
+          <div className="mb-1 flex items-center justify-between text-xs font-bold uppercase tracking-wider">
+            <span className="text-sys-boss">
+              {isDone ? 'Boss Defeated' : 'Boss Battle HP'}
+            </span>
+            <span className="text-sys-text">
+              {bossCurrentHp} / {bossMaxHp} HP
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Boss HP"
+            aria-valuenow={bossCurrentHp}
+            aria-valuemin={0}
+            aria-valuemax={bossMaxHp}
+            className="h-2.5 w-full overflow-hidden rounded-full border border-sys-boss/50 bg-sys-bg"
+          >
+            <div
+              className="h-full bg-sys-boss shadow-[0_0_8px_#ff9db0] transition-[width] duration-300 motion-reduce:transition-none"
+              style={{ width: `${bossHpPercent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="mt-3 flex flex-wrap gap-2 border-t border-sys-border/40 pt-3">
+        {!isDone && isBoss && onStrike && (
+          <button
+            type="button"
+            disabled={striking || completing}
+            onClick={() => onStrike(quest)}
+            className="system-btn flex-1 border border-sys-boss bg-sys-boss/20 px-3 text-xs uppercase text-sys-boss hover:bg-sys-boss/30 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {striking ? 'Striking...' : 'Strike (-25 HP)'}
+          </button>
+        )}
         {!isDone && (
           <button
             type="button"
-            disabled={completing}
+            disabled={completing || striking}
             onClick={() => onComplete(quest)}
             className="system-btn flex-1 border border-sys-accent bg-sys-accent/20 px-3 text-xs uppercase text-sys-text hover:bg-sys-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
           >

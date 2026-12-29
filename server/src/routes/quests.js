@@ -4,6 +4,7 @@ import {
   createQuest,
   deleteQuest,
   listQuests,
+  strikeBossQuest,
   updateQuest,
 } from '../controllers/questController.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -19,5 +20,6 @@ router.put('/:id', updateQuest);
 router.delete('/:id', deleteQuest);
 router.patch('/:id/complete', completeQuest);
 router.post('/:id/complete', completeQuest);
+router.post('/:id/strike', strikeBossQuest);
 
 export default router;

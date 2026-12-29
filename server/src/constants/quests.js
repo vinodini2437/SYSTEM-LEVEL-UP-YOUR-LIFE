@@ -15,9 +15,27 @@ export const DIFFICULTY_XP = Object.freeze({
   S: 300,
 });
 
+export const BOSS_HP_BY_DIFFICULTY = Object.freeze({
+  E: 100,
+  D: 100,
+  C: 100,
+  B: 150,
+  A: 200,
+  S: 300,
+});
+
+export const DEFAULT_BOSS_STRIKE_DAMAGE = 25;
+
 /**
  * Returns the authoritative server-side XP reward for a quest difficulty.
  */
 export function getXpForDifficulty(difficulty) {
   return DIFFICULTY_XP[difficulty] ?? null;
+}
+
+/**
+ * Returns the default boss battle HP for a given difficulty rank.
+ */
+export function getDefaultBossHp(difficulty) {
+  return BOSS_HP_BY_DIFFICULTY[difficulty] ?? 100;
 }

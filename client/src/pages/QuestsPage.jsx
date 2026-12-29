@@ -5,6 +5,7 @@ import {
   createQuest,
   deleteQuest,
   fetchQuests,
+  strikeBossQuest,
   updateQuest,
 } from '../api/quests';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -32,6 +33,7 @@ export default function QuestsPage() {
   const [deletingQuest, setDeletingQuest] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [completingId, setCompletingId] = useState(null);
+  const [strikingId, setStrikingId] = useState(null);
 
   const loadQuests = useCallback(async () => {
     try {
@@ -93,6 +95,30 @@ export default function QuestsPage() {
       setActionError(extractErrorMessage(err, 'Unable to complete quest.'));
     } finally {
       setCompletingId(null);
+    }
+  }
+
+  async function handleStrikeBoss(quest) {
+    try {
+      setActionError('');
+      setStrikingId(quest.id);
+      const result = await strikeBossQuest(quest.id, 25);
+      if (result?.user) {
+        setUserData(result.user);
+      }
+      if (result?.leveledUp && result?.user) {
+        triggerLevelUp({
+          fromLevel: result.previousLevel,
+          toLevel: result.user.level,
+          rank: result.user.rank,
+          xpGained: result.xpLog?.amount ?? quest.xpReward,
+        });
+      }
+      await loadQuests();
+    } catch (err) {
+      setActionError(extractErrorMessage(err, 'Unable to strike boss quest.'));
+    } finally {
+      setStrikingId(null);
     }
   }
 
@@ -253,7 +279,9 @@ export default function QuestsPage() {
               key={quest.id}
               quest={quest}
               completing={completingId === quest.id}
+              striking={strikingId === quest.id}
               onComplete={handleCompleteQuest}
+              onStrike={handleStrikeBoss}
               onEdit={openEditModal}
               onDelete={setDeletingQuest}
             />

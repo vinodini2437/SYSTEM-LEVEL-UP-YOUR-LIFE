@@ -48,6 +48,10 @@ export default function StatusPage() {
   const xpToNext = user?.xpToNextLevel ?? level * 100;
   const xpPercent = Math.min(100, Math.round((xp / xpToNext) * 100));
   const streak = user?.streak?.current ?? 0;
+  const longestStreak = user?.streak?.longest ?? 0;
+  const completedToday = Boolean(user?.streak?.completedToday);
+  const streakAtRisk = Boolean(user?.streak?.atRisk);
+  const bossesDefeated = user?.bossesDefeated ?? 0;
 
   const statList = [
     { key: 'coding', label: 'Coding', value: user?.stats?.coding ?? 0 },
@@ -98,6 +102,25 @@ export default function StatusPage() {
             <p className="text-2xl font-bold text-sys-gold">{streak}d</p>
           </div>
         </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <div className="flex items-center justify-between rounded-lg border border-sys-border/50 bg-sys-bg/60 px-3 py-2">
+            <span className="uppercase tracking-wider text-sys-muted">Best Streak</span>
+            <span className="font-bold text-sys-gold">{longestStreak}d</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-sys-boss/40 bg-sys-boss/10 px-3 py-2">
+            <span className="uppercase tracking-wider text-sys-boss">Bosses</span>
+            <span className="font-bold text-sys-boss">{bossesDefeated}</span>
+          </div>
+        </div>
+
+        <p className="mt-2.5 text-xs font-medium text-sys-muted">
+          {completedToday
+            ? 'Daily streak secured for today.'
+            : streakAtRisk
+              ? 'Complete 1 quest today to extend your streak.'
+              : 'Complete any quest to start a daily streak.'}
+        </p>
 
         <div className="mt-4">
           <div className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider">

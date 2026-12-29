@@ -31,3 +31,8 @@ export async function completeQuest(id) {
   const { data } = await api.patch(`/quests/${id}/complete`);
   return data;
 }
+
+export async function strikeBossQuest(id, damage = 25) {
+  const { data } = await api.post(`/quests/${id}/strike`, { damage });
+  return data;
+}

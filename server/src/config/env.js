@@ -19,4 +19,5 @@ export const env = {
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+  serveClient: process.env.SERVE_CLIENT === 'true',
 };

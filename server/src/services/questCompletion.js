@@ -4,6 +4,7 @@ import { User } from '../models/User.js';
 import { XpLog } from '../models/XpLog.js';
 import {
   awardQuestProgressInSession,
+  executeAtomicBossStrike,
   executeAtomicQuestCompletion,
 } from './completeQuestCore.js';
 
@@ -16,16 +17,28 @@ function createDeps() {
   };
 }
 
+function handleDuplicateConflict(err) {
+  if (err?.code === 11000) {
+    const conflict = new Error('Quest is already completed');
+    conflict.statusCode = 409;
+    throw conflict;
+  }
+  throw err;
+}
+
 export async function completeQuestWithXp({ questId, userId }) {
   try {
     return await executeAtomicQuestCompletion(createDeps(), { questId, userId });
   } catch (err) {
-    if (err?.code === 11000) {
-      const conflict = new Error('Quest is already completed');
-      conflict.statusCode = 409;
-      throw conflict;
-    }
-    throw err;
+    handleDuplicateConflict(err);
+  }
+}
+
+export async function strikeBossQuestWithXp({ questId, userId, damage }) {
+  try {
+    return await executeAtomicBossStrike(createDeps(), { questId, userId, damage });
+  } catch (err) {
+    handleDuplicateConflict(err);
   }
 }
 
@@ -41,6 +54,7 @@ export async function backfillSingleQuestWithXp(quest) {
           questId: quest._id,
           xpReward: quest.xpReward,
           stat: quest.stat,
+          isBoss: quest.type === 'boss',
           logCreatedAt: quest.completedAt || quest.updatedAt || new Date(),
         },
         session

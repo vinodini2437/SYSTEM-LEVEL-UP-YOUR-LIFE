@@ -1,8 +1,10 @@
 import {
+  DEFAULT_BOSS_STRIKE_DAMAGE,
   QUEST_DIFFICULTIES,
   QUEST_STATS,
   QUEST_STATUSES,
   QUEST_TYPES,
+  getDefaultBossHp,
   getXpForDifficulty,
 } from '../constants/quests.js';
 
@@ -94,7 +96,27 @@ export function parseQuestPayload(body, { partial = false } = {}) {
     throw createHttpError(400, 'Provide at least one quest field to update');
   }
 
+  if (!partial && data.type === 'boss') {
+    const bossMaxHp = getDefaultBossHp(data.difficulty);
+    data.bossMaxHp = bossMaxHp;
+    data.bossCurrentHp = bossMaxHp;
+  }
+
   return data;
+}
+
+/**
+ * Validates optional boss battle strike damage.
+ */
+export function parseBossStrikeInput(body = {}) {
+  if (body?.damage === undefined) {
+    return DEFAULT_BOSS_STRIKE_DAMAGE;
+  }
+  const damage = Number(body.damage);
+  if (!Number.isInteger(damage) || damage < 1 || damage > 500) {
+    throw createHttpError(400, 'Strike damage must be a whole number between 1 and 500');
+  }
+  return damage;
 }
 
 /**
