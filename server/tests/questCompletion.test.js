@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { executeAtomicQuestCompletion } from '../src/services/completeQuestCore.js';
+import {
+  awardQuestProgressInSession,
+  executeAtomicQuestCompletion,
+} from '../src/services/completeQuestCore.js';
 
 function createInMemoryHarness({ failOnUserSave = false } = {}) {
   const quests = [
@@ -172,5 +175,65 @@ test('rolls back quest status and XpLog if user update fails inside transaction'
   assert.equal(harness.quests[0].completedAt, null);
   assert.equal(harness.xpLogs.length, 0);
   assert.equal(harness.users[0].level, 1);
+  assert.equal(harness.users[0].xp, 50);
+});
+
+test('deleting a completed quest preserves earned XP, level, rank, and stats', async () => {
+  const harness = createInMemoryHarness();
+
+  await executeAtomicQuestCompletion(harness.deps, {
+    questId: 'q1',
+    userId: 'u1',
+  });
+
+  // Simulate deleting the completed quest document
+  harness.quests.splice(0, harness.quests.length);
+
+  assert.equal(harness.quests.length, 0);
+  assert.equal(harness.users[0].level, 3);
+  assert.equal(harness.users[0].xp, 50);
+  assert.equal(harness.users[0].rank, 'E');
+  assert.equal(harness.users[0].stats.coding, 1);
+  assert.equal(harness.xpLogs.length, 1);
+});
+
+test('backfill progress helper blocks duplicate XpLog for the same quest', async () => {
+  const harness = createInMemoryHarness();
+  const session = harness.deps.startSession();
+
+  await session.withTransaction(async () => {
+    await awardQuestProgressInSession(
+      harness.deps,
+      {
+        userId: 'u1',
+        questId: 'q1',
+        xpReward: 300,
+        stat: 'coding',
+        logCreatedAt: new Date(),
+      },
+      session
+    );
+  });
+
+  await assert.rejects(
+    () =>
+      session.withTransaction(async () => {
+        await awardQuestProgressInSession(
+          harness.deps,
+          {
+            userId: 'u1',
+            questId: 'q1',
+            xpReward: 300,
+            stat: 'coding',
+            logCreatedAt: new Date(),
+          },
+          session
+        );
+      }),
+    { code: 11000 }
+  );
+
+  assert.equal(harness.xpLogs.length, 1);
+  assert.equal(harness.users[0].level, 3);
   assert.equal(harness.users[0].xp, 50);
 });
