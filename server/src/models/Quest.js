@@ -6,6 +6,8 @@ import {
   QUEST_TYPES,
   getDefaultBossHp,
 } from '../constants/quests.js';
+import { SKILL_TREE } from '../utils/skills.js';
+import { getDateKeyInTimeZone, normalizeTimeZone } from '../utils/timezone.js';
 
 const questSchema = new mongoose.Schema(
   {
@@ -83,6 +85,26 @@ const questSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    lastCompletedDayKey: {
+      type: String,
+      default: null,
+    },
+    isRecovery: {
+      type: Boolean,
+      default: false,
+    },
+    weekKey: {
+      type: String,
+      default: null,
+    },
+    skill: {
+      type: String,
+      enum: {
+        values: [...SKILL_TREE, null],
+        message: 'Invalid skill tag',
+      },
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -91,11 +113,21 @@ const questSchema = new mongoose.Schema(
 
 questSchema.index({ userId: 1, status: 1, createdAt: -1 });
 
-export function formatQuest(quest) {
+export function resolveEffectiveQuestStatus(quest, todayKey) {
+  if (quest.type === 'daily' && !quest.isRecovery) {
+    return quest.lastCompletedDayKey === todayKey ? 'done' : 'pending';
+  }
+  return quest.status;
+}
+
+export function formatQuest(quest, timeZone = 'UTC') {
+  const safeTz = normalizeTimeZone(timeZone);
+  const todayKey = getDateKeyInTimeZone(new Date(), safeTz);
+  const effectiveStatus = resolveEffectiveQuestStatus(quest, todayKey);
   const isBoss = quest.type === 'boss';
   const maxHp = isBoss ? quest.bossMaxHp ?? getDefaultBossHp(quest.difficulty) : null;
   const currentHp = isBoss
-    ? quest.status === 'done'
+    ? effectiveStatus === 'done'
       ? 0
       : quest.bossCurrentHp ?? maxHp
     : null;
@@ -109,11 +141,15 @@ export function formatQuest(quest) {
     difficulty: quest.difficulty,
     stat: quest.stat,
     xpReward: quest.xpReward,
-    status: quest.status,
+    status: effectiveStatus,
     dueDate: quest.dueDate ?? null,
     bossMaxHp: maxHp,
     bossCurrentHp: currentHp,
-    completedAt: quest.completedAt ?? null,
+    isRecovery: Boolean(quest.isRecovery),
+    weekKey: quest.weekKey ?? null,
+    skill: quest.skill ?? null,
+    lastCompletedDayKey: quest.lastCompletedDayKey ?? null,
+    completedAt: effectiveStatus === 'done' ? quest.completedAt ?? null : null,
     createdAt: quest.createdAt,
     updatedAt: quest.updatedAt,
   };

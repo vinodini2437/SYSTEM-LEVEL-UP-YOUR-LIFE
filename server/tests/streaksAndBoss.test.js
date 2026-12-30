@@ -162,16 +162,16 @@ test('streak increments daily, stays flat same-day, resets after gap, and tracks
   assert.equal(afterGap.current, 1);
   assert.equal(afterGap.longest, 2);
 
-  assert.deepEqual(
-    getEffectiveStreak(day2, new Date('2026-12-02T23:00:00.000Z')).completedToday,
+  assert.equal(
+    getEffectiveStreak(day2, new Date('2026-12-02T23:00:00.000Z'), 'UTC').completedToday,
     true
   );
   assert.deepEqual(
-    getEffectiveStreak(day2, new Date('2026-12-03T12:00:00.000Z')).atRisk,
+    getEffectiveStreak(day2, new Date('2026-12-03T12:00:00.000Z'), 'UTC').atRisk,
     true
   );
   assert.equal(
-    getEffectiveStreak(day2, new Date('2026-12-04T12:00:00.000Z')).current,
+    getEffectiveStreak(day2, new Date('2026-12-04T12:00:00.000Z'), 'UTC').current,
     0
   );
 });
@@ -205,7 +205,7 @@ test('boss battle strike reduces HP without early XP, defeats at 0 HP once, and 
   assert.equal(harness.xpLogs.length, 0);
   assert.equal(harness.users[0].bossesDefeated, 0);
 
-  // Final blow: 25 -> 0 HP, awards XP once, updates streak, increments bossesDefeated
+  // Final blow: 25 -> 0 HP, awards XP once, increments bossesDefeated (boss does not increment daily streak)
   const hit2 = await executeAtomicBossStrike(harness.deps, {
     questId: 'b1',
     userId: 'u1',
@@ -216,7 +216,7 @@ test('boss battle strike reduces HP without early XP, defeats at 0 HP once, and 
   assert.equal(hit2.quest.bossCurrentHp, 0);
   assert.equal(harness.users[0].xp, 70);
   assert.equal(harness.users[0].stats.coding, 1);
-  assert.equal(harness.users[0].streak.current, 1);
+  assert.equal(harness.users[0].streak.current, 0);
   assert.equal(harness.users[0].bossesDefeated, 1);
   assert.equal(harness.xpLogs.length, 1);
 

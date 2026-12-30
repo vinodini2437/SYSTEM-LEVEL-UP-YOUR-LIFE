@@ -20,6 +20,16 @@ export function getXpForNextLevel(level) {
 }
 
 /**
+ * Awards 1 coin per 5 XP earned from quests.
+ */
+export function getCoinsForQuestXp(xpReward) {
+  if (!Number.isFinite(xpReward) || xpReward <= 0) {
+    return 0;
+  }
+  return Math.floor(xpReward / 5);
+}
+
+/**
  * Maps hunter level to rank:
  * E: 1-4, D: 5-9, C: 10-19, B: 20-34, A: 35-49, S: 50+
  */

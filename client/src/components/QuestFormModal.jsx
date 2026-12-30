@@ -5,7 +5,9 @@ import {
   QUEST_DIFFICULTIES,
   QUEST_STATS,
   QUEST_TYPES,
+  SKILL_TREE,
 } from '../constants/quests';
+import { useAuth } from '../context/AuthContext';
 
 const INITIAL_FORM = {
   title: '',
@@ -13,6 +15,7 @@ const INITIAL_FORM = {
   type: 'daily',
   difficulty: 'E',
   stat: 'coding',
+  skill: '',
   dueDate: '',
 };
 
@@ -22,6 +25,8 @@ function toDateInputValue(isoDate) {
 }
 
 export default function QuestFormModal({ open, initialQuest = null, onClose, onSubmit }) {
+  const { user } = useAuth();
+  const unlockedSkills = user?.unlockedSkills || ['JavaScript'];
   const isEditing = Boolean(initialQuest);
   const [form, setForm] = useState(INITIAL_FORM);
   const [error, setError] = useState('');
@@ -37,6 +42,7 @@ export default function QuestFormModal({ open, initialQuest = null, onClose, onS
         type: initialQuest.type || 'daily',
         difficulty: initialQuest.difficulty || 'E',
         stat: initialQuest.stat || 'coding',
+        skill: initialQuest.skill || '',
         dueDate: toDateInputValue(initialQuest.dueDate),
       });
     } else {
@@ -91,6 +97,7 @@ export default function QuestFormModal({ open, initialQuest = null, onClose, onS
         type: form.type,
         difficulty: form.difficulty,
         stat: form.stat,
+        skill: form.skill || null,
         dueDate: form.dueDate ? form.dueDate : null,
       });
       onClose();
@@ -263,6 +270,32 @@ export default function QuestFormModal({ open, initialQuest = null, onClose, onS
                 );
               })}
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="quest-skill"
+              className="mb-1 block text-xs font-bold uppercase tracking-[0.12em] text-sys-heading"
+            >
+              Skill Tag (Optional)
+            </label>
+            <select
+              id="quest-skill"
+              value={form.skill}
+              onChange={(e) => updateField('skill', e.target.value)}
+              className="min-h-[44px] w-full rounded-[10px] border border-sys-border bg-sys-bg/80 px-3 text-sm text-sys-text focus:border-sys-accent focus:outline-none"
+            >
+              <option value="">None</option>
+              {SKILL_TREE.map((skillName) => {
+                const isUnlocked = unlockedSkills.includes(skillName);
+                return (
+                  <option key={skillName} value={skillName} disabled={!isUnlocked}>
+                    {skillName}
+                    {isUnlocked ? '' : ' (Locked)'}
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
           <div>

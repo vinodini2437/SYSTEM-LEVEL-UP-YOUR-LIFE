@@ -29,3 +29,7 @@ export const QUEST_STATS = [
   { value: 'fitness', label: 'Fitness' },
   { value: 'discipline', label: 'Discipline' },
 ];
+
+export const SKILL_TREE = ['JavaScript', 'React', 'Node', 'Express', 'MongoDB'];
+
+export const SKILL_UNLOCK_THRESHOLD = 5;

@@ -54,7 +54,10 @@ export async function backfillSingleQuestWithXp(quest) {
           questId: quest._id,
           xpReward: quest.xpReward,
           stat: quest.stat,
+          questType: quest.type,
           isBoss: quest.type === 'boss',
+          isRecovery: Boolean(quest.isRecovery),
+          rewardDayKey: quest.type === 'daily' && !quest.isRecovery ? quest.lastCompletedDayKey || 'once' : 'once',
           logCreatedAt: quest.completedAt || quest.updatedAt || new Date(),
         },
         session

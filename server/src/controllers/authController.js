@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { User, formatUser } from '../models/User.js';
+import { isValidTimeZone, normalizeTimeZone } from '../utils/timezone.js';
 
 const SALT_ROUNDS = 12;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,10 +45,12 @@ export async function register(req, res, next) {
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    const timezone = normalizeTimeZone(req.body?.timezone, 'UTC');
     const user = await User.create({
       username,
       email,
       passwordHash,
+      timezone,
     });
 
     const token = signToken(user._id.toString());
@@ -77,6 +80,11 @@ export async function login(req, res, next) {
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       throw createHttpError(401, 'Invalid email or password');
+    }
+
+    if (user.timezone === 'UTC' && isValidTimeZone(req.body?.timezone)) {
+      user.timezone = req.body.timezone.trim();
+      await user.save();
     }
 
     const token = signToken(user._id.toString());

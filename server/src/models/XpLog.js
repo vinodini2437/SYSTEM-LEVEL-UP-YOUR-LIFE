@@ -18,6 +18,22 @@ const xpLogSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    rewardDayKey: {
+      type: String,
+      default: 'once',
+    },
+    questType: {
+      type: String,
+      default: null,
+    },
+    questStat: {
+      type: String,
+      default: null,
+    },
+    rewardWeekKey: {
+      type: String,
+      default: null,
+    },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -28,8 +44,9 @@ const xpLogSchema = new mongoose.Schema(
   }
 );
 
-xpLogSchema.index({ userId: 1, questId: 1 }, { unique: true });
+xpLogSchema.index({ userId: 1, questId: 1, rewardDayKey: 1 }, { unique: true });
 xpLogSchema.index({ userId: 1, createdAt: -1 });
+xpLogSchema.index({ userId: 1, questType: 1, rewardWeekKey: 1 });
 
 export function formatXpLog(log) {
   const populatedQuest =
@@ -37,17 +54,46 @@ export function formatXpLog(log) {
       ? log.questId
       : null;
 
+  const fallbackTitle =
+    populatedQuest?.title ??
+    (log.questType === 'focus'
+      ? 'Focus Dungeon Session'
+      : log.questType === 'guild'
+        ? 'Guild Shared Quest'
+        : null);
+
   return {
     id: log._id.toString(),
     userId: log.userId.toString(),
     questId: populatedQuest ? populatedQuest._id.toString() : log.questId.toString(),
-    questTitle: populatedQuest?.title ?? null,
-    questType: populatedQuest?.type ?? null,
+    questTitle: fallbackTitle,
+    questType: populatedQuest?.type ?? log.questType ?? null,
     questDifficulty: populatedQuest?.difficulty ?? null,
-    questStat: populatedQuest?.stat ?? null,
+    questStat: populatedQuest?.stat ?? log.questStat ?? null,
     amount: log.amount,
+    rewardDayKey: log.rewardDayKey ?? 'once',
     createdAt: log.createdAt,
   };
+}
+
+export async function ensureXpLogIndexes() {
+  try {
+    const indexes = await XpLog.collection.indexes();
+    const legacy = indexes.find(
+      (idx) =>
+        idx.unique &&
+        idx.key &&
+        idx.key.userId === 1 &&
+        idx.key.questId === 1 &&
+        idx.key.rewardDayKey === undefined
+    );
+    if (legacy?.name) {
+      await XpLog.collection.dropIndex(legacy.name);
+    }
+  } catch {
+    // Collection may not exist yet on first run
+  }
+  await XpLog.syncIndexes();
 }
 
 export const XpLog = mongoose.model('XpLog', xpLogSchema);

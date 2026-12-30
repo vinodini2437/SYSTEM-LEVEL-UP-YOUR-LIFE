@@ -56,6 +56,21 @@ export default function QuestCard({
           <span className="rounded-md border border-sys-border/70 bg-sys-bg/70 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-sys-muted">
             {quest.stat}
           </span>
+          {quest.type === 'daily' && !quest.isRecovery && (
+            <span className="rounded-md border border-sys-accent/40 bg-sys-accent/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-sys-heading">
+              Repeats Daily
+            </span>
+          )}
+          {quest.isRecovery && (
+            <span className="rounded-md border border-sys-gold/60 bg-sys-gold/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sys-gold">
+              Recovery
+            </span>
+          )}
+          {quest.skill && (
+            <span className="rounded-md border border-sys-accent/60 bg-sys-accent/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sys-heading">
+              {quest.skill}
+            </span>
+          )}
         </div>
 
         <span className="text-sm font-bold tracking-wider text-sys-accent">

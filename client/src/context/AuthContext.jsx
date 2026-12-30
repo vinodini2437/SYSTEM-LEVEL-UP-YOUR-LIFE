@@ -9,6 +9,14 @@ import {
   setStoredToken,
 } from '../utils/tokenStorage';
 
+function getDeviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -52,9 +60,21 @@ export function AuthProvider({ children }) {
     try {
       setLoading(true);
       const { data } = await api.get('/auth/me');
-      setUser(data.user);
+      let nextUser = data.user;
+      const deviceTz = getDeviceTimeZone();
+      if (nextUser?.timezone === 'UTC' && deviceTz && deviceTz !== 'UTC') {
+        try {
+          const synced = await api.patch('/status/settings', { timezone: deviceTz });
+          if (synced?.data?.user) {
+            nextUser = synced.data.user;
+          }
+        } catch {
+          // Non-fatal timezone sync failure
+        }
+      }
+      setUser(nextUser);
       setAuthError('');
-      return data.user;
+      return nextUser;
     } catch (err) {
       if (err?.response?.status === 401) {
         await logout();
@@ -93,7 +113,11 @@ export function AuthProvider({ children }) {
   }, [refreshUser]);
 
   const login = useCallback(async ({ email, password }) => {
-    const { data } = await api.post('/auth/login', { email, password });
+    const { data } = await api.post('/auth/login', {
+      email,
+      password,
+      timezone: getDeviceTimeZone(),
+    });
     await setStoredToken(data.token);
     setToken(data.token);
     setUser(data.user);
@@ -102,7 +126,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async ({ username, email, password }) => {
-    const { data } = await api.post('/auth/register', { username, email, password });
+    const { data } = await api.post('/auth/register', {
+      username,
+      email,
+      password,
+      timezone: getDeviceTimeZone(),
+    });
     await setStoredToken(data.token);
     setToken(data.token);
     setUser(data.user);

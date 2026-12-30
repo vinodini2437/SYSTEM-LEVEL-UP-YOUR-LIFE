@@ -8,7 +8,11 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import aiRouter from './routes/ai.js';
 import authRouter from './routes/auth.js';
+import focusRouter from './routes/focus.js';
+import guildsRouter from './routes/guilds.js';
 import questsRouter from './routes/quests.js';
+import reportsRouter from './routes/reports.js';
+import rewardsRouter from './routes/rewards.js';
 import statusRouter from './routes/status.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,6 +50,10 @@ export function createApp() {
   app.use('/api/quests', questsRouter);
   app.use('/api/status', statusRouter);
   app.use('/api/ai', aiRouter);
+  app.use('/api/rewards', rewardsRouter);
+  app.use('/api/focus', focusRouter);
+  app.use('/api/reports', reportsRouter);
+  app.use('/api/guilds', guildsRouter);
 
   if (env.serveClient && fs.existsSync(path.join(CLIENT_DIST_DIR, 'index.html'))) {
     app.use(express.static(CLIENT_DIST_DIR));

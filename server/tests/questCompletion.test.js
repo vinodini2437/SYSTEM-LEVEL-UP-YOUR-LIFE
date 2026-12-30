@@ -68,6 +68,7 @@ function createInMemoryHarness({ failOnUserSave = false } = {}) {
         (q) => q._id === filter._id && q.userId === filter.userId
       );
       return {
+        session: async () => target || null,
         select() {
           return {
             session: async () => target || null,

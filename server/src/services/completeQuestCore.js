@@ -2,8 +2,15 @@ import {
   DEFAULT_BOSS_STRIKE_DAMAGE,
   getDefaultBossHp,
 } from '../constants/quests.js';
-import { applyQuestProgress } from '../utils/progression.js';
+import { applyQuestProgress, getCoinsForQuestXp } from '../utils/progression.js';
+import { applySkillCompletion } from '../utils/skills.js';
 import { computeUpdatedStreak } from '../utils/streaks.js';
+import { computeUnlockedTitles } from '../utils/titles.js';
+import {
+  getDateKeyInTimeZone,
+  getWeekKeyInTimeZone,
+  normalizeTimeZone,
+} from '../utils/timezone.js';
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -16,26 +23,50 @@ function httpError(statusCode, message) {
  */
 export async function awardQuestProgressInSession(
   { XpLogModel, UserModel },
-  { userId, questId, xpReward, stat, isBoss = false, logCreatedAt },
+  {
+    userId,
+    questId,
+    xpReward,
+    stat,
+    questType = 'main',
+    questSkill = null,
+    awardCoins = true,
+    isBoss = false,
+    isRecovery = false,
+    rewardDayKey = 'once',
+    rewardWeekKey = null,
+    logCreatedAt,
+  },
   session
 ) {
   const completedAt = logCreatedAt || new Date();
+  const user = await UserModel.findById(userId).session(session);
+  if (!user) {
+    throw httpError(404, 'User not found');
+  }
+
+  const timeZone = normalizeTimeZone(user.timezone);
+  const effectiveDayKey =
+    rewardDayKey === 'once'
+      ? 'once'
+      : rewardDayKey || getDateKeyInTimeZone(completedAt, timeZone);
+
   const createdLogs = await XpLogModel.create(
     [
       {
         userId,
         questId,
         amount: xpReward,
+        rewardDayKey: effectiveDayKey,
+        questType,
+        questStat: stat,
+        rewardWeekKey:
+          rewardWeekKey || getWeekKeyInTimeZone(completedAt, timeZone),
         createdAt: completedAt,
       },
     ],
     { session }
   );
-
-  const user = await UserModel.findById(userId).session(session);
-  if (!user) {
-    throw httpError(404, 'User not found');
-  }
 
   const previousLevel = user.level;
   const progressed = applyQuestProgress(user, xpReward, stat);
@@ -43,10 +74,31 @@ export async function awardQuestProgressInSession(
   user.xp = progressed.xp;
   user.rank = progressed.rank;
   user.stats = progressed.stats;
-  user.streak = computeUpdatedStreak(user.streak, completedAt);
+
+  if (awardCoins) {
+    user.coins = (user.coins ?? 0) + getCoinsForQuestXp(xpReward);
+  }
+
+  if (questType === 'daily' || isRecovery) {
+    user.streak = computeUpdatedStreak(user.streak, completedAt, {
+      timeZone,
+      isRecovery,
+    });
+  }
+
   if (isBoss) {
     user.bossesDefeated = (user.bossesDefeated ?? 0) + 1;
   }
+
+  if (questSkill) {
+    const skillResult = applySkillCompletion(user.skillProgress, questSkill);
+    user.skillProgress = skillResult.skillProgress;
+  }
+
+  if (awardCoins) {
+    user.completedQuestCount = (user.completedQuestCount ?? 0) + 1;
+  }
+  user.unlockedTitles = computeUnlockedTitles(user);
 
   await user.save({ session });
 
@@ -59,49 +111,82 @@ export async function awardQuestProgressInSession(
 }
 
 /**
- * Atomically transitions a pending quest to done, logs XP, and updates the user's progression.
- * Guarantees single XP award even under duplicate or concurrent completion requests.
+ * Atomically completes a quest (respecting repeating daily quests per user timezone),
+ * logs XP once per reward window, and updates progression.
  */
 export async function executeAtomicQuestCompletion(
   { startSession, QuestModel, XpLogModel, UserModel },
-  { questId, userId }
+  { questId, userId, now = new Date() }
 ) {
   const session = await startSession();
   let result = null;
 
   try {
     await session.withTransaction(async () => {
-      const completedAt = new Date();
-      const completedQuest = await QuestModel.findOneAndUpdate(
-        { _id: questId, userId, status: 'pending' },
-        { $set: { status: 'done', completedAt } },
-        { new: true, session }
-      );
-
-      if (!completedQuest) {
-        const existing = await QuestModel.findOne({ _id: questId, userId })
-          .select('status')
-          .session(session);
-
-        if (existing) {
-          throw httpError(409, 'Quest is already completed');
-        }
+      const quest = await QuestModel.findOne({ _id: questId, userId }).session(session);
+      if (!quest) {
         throw httpError(404, 'Quest not found');
       }
 
-      if (completedQuest.type === 'boss') {
-        completedQuest.bossCurrentHp = 0;
-        await QuestModel.findOneAndUpdate(
-          { _id: questId, userId },
+      const user = await UserModel.findById(userId).session(session);
+      if (!user) {
+        throw httpError(404, 'User not found');
+      }
+
+      const timeZone = normalizeTimeZone(user.timezone);
+      const completedAt = now instanceof Date ? now : new Date(now);
+      const todayKey = getDateKeyInTimeZone(completedAt, timeZone);
+      const weekKey = getWeekKeyInTimeZone(completedAt, timeZone);
+      const isRepeatingDaily = quest.type === 'daily' && !quest.isRecovery;
+
+      let completedQuest;
+      let rewardDayKey = 'once';
+
+      if (isRepeatingDaily) {
+        if (quest.lastCompletedDayKey === todayKey) {
+          throw httpError(409, 'Daily quest already completed today');
+        }
+        rewardDayKey = todayKey;
+        completedQuest = await QuestModel.findOneAndUpdate(
+          {
+            _id: questId,
+            userId,
+            lastCompletedDayKey: { $ne: todayKey },
+          },
           {
             $set: {
-              bossMaxHp:
-                completedQuest.bossMaxHp ?? getDefaultBossHp(completedQuest.difficulty),
-              bossCurrentHp: 0,
+              status: 'done',
+              completedAt,
+              lastCompletedDayKey: todayKey,
             },
           },
           { new: true, session }
         );
+        if (!completedQuest) {
+          throw httpError(409, 'Daily quest already completed today');
+        }
+      } else {
+        if (quest.status !== 'pending') {
+          throw httpError(409, 'Quest is already completed');
+        }
+        const updateSet = {
+          status: 'done',
+          completedAt,
+          lastCompletedDayKey: todayKey,
+        };
+        if (quest.type === 'boss') {
+          updateSet.bossMaxHp = quest.bossMaxHp ?? getDefaultBossHp(quest.difficulty);
+          updateSet.bossCurrentHp = 0;
+          updateSet.weekKey = quest.weekKey || weekKey;
+        }
+        completedQuest = await QuestModel.findOneAndUpdate(
+          { _id: questId, userId, status: 'pending' },
+          { $set: updateSet },
+          { new: true, session }
+        );
+        if (!completedQuest) {
+          throw httpError(409, 'Quest is already completed');
+        }
       }
 
       const progression = await awardQuestProgressInSession(
@@ -111,8 +196,13 @@ export async function executeAtomicQuestCompletion(
           questId: completedQuest._id,
           xpReward: completedQuest.xpReward,
           stat: completedQuest.stat,
+          questType: completedQuest.type,
+          questSkill: completedQuest.skill ?? null,
           isBoss: completedQuest.type === 'boss',
-          logCreatedAt: completedQuest.completedAt,
+          isRecovery: Boolean(completedQuest.isRecovery),
+          rewardDayKey,
+          rewardWeekKey: completedQuest.weekKey || weekKey,
+          logCreatedAt: completedAt,
         },
         session
       );
@@ -137,7 +227,7 @@ export async function executeAtomicQuestCompletion(
  */
 export async function executeAtomicBossStrike(
   { startSession, QuestModel, XpLogModel, UserModel },
-  { questId, userId, damage = DEFAULT_BOSS_STRIKE_DAMAGE }
+  { questId, userId, damage = DEFAULT_BOSS_STRIKE_DAMAGE, now = new Date() }
 ) {
   const session = await startSession();
   let result = null;
@@ -179,15 +269,26 @@ export async function executeAtomicBossStrike(
         return;
       }
 
-      const completedAt = new Date();
+      const user = await UserModel.findById(userId).session(session);
+      if (!user) {
+        throw httpError(404, 'User not found');
+      }
+
+      const timeZone = normalizeTimeZone(user.timezone);
+      const completedAt = now instanceof Date ? now : new Date(now);
+      const todayKey = getDateKeyInTimeZone(completedAt, timeZone);
+      const weekKey = quest.weekKey || getWeekKeyInTimeZone(completedAt, timeZone);
+
       const defeatedQuest = await QuestModel.findOneAndUpdate(
         { _id: questId, userId, status: 'pending' },
         {
           $set: {
             status: 'done',
             completedAt,
+            lastCompletedDayKey: todayKey,
             bossMaxHp: maxHp,
             bossCurrentHp: 0,
+            weekKey,
           },
         },
         { new: true, session }
@@ -204,8 +305,12 @@ export async function executeAtomicBossStrike(
           questId: defeatedQuest._id,
           xpReward: defeatedQuest.xpReward,
           stat: defeatedQuest.stat,
+          questType: 'boss',
+          questSkill: defeatedQuest.skill ?? null,
           isBoss: true,
-          logCreatedAt: defeatedQuest.completedAt,
+          rewardDayKey: 'once',
+          rewardWeekKey: weekKey,
+          logCreatedAt: completedAt,
         },
         session
       );

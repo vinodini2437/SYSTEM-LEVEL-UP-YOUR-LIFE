@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 const navItems = [
   { to: '/status', label: 'Status' },
   { to: '/quests', label: 'Quests' },
+  { to: '/dungeon', label: 'Focus' },
+  { to: '/guild', label: 'Guild' },
   { to: '/system', label: 'System' },
 ];
 
@@ -46,14 +48,14 @@ export default function AppShell() {
         aria-label="Primary navigation"
         className="safe-bottom fixed bottom-0 left-1/2 z-30 w-full max-w-[390px] -translate-x-1/2 border-t border-sys-border bg-sys-panel/95 px-3 py-2 shadow-[0_-4px_20px_rgba(7,16,31,0.85)] backdrop-blur-md sm:max-w-[440px] md:max-w-[520px]"
       >
-        <ul className="grid grid-cols-3 gap-2">
+        <ul className="grid grid-cols-5 gap-1">
           {navItems.map((item) => (
             <li key={item.to}>
               <NavLink
                 to={item.to}
                 className={({ isActive }) =>
                   [
-                    'flex min-h-[44px] items-center justify-center rounded-[10px] border text-sm font-bold uppercase tracking-[0.12em] transition-colors',
+                    'flex min-h-[44px] items-center justify-center rounded-[10px] border text-[11px] font-bold uppercase tracking-[0.06em] transition-colors sm:text-xs',
                     isActive
                       ? 'border-sys-accent bg-sys-accent/20 text-sys-heading shadow-[0_0_14px_rgba(57,180,255,0.22)]'
                       : 'border-transparent text-sys-muted hover:border-sys-border/60 hover:text-sys-text',

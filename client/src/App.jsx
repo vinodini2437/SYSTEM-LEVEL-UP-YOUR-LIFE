@@ -4,6 +4,8 @@ import NetworkBanner from './components/NetworkBanner';
 import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { useNativeCapabilities } from './hooks/useNativeCapabilities';
+import DungeonPage from './pages/DungeonPage';
+import GuildPage from './pages/GuildPage';
 import LoginPage from './pages/LoginPage';
 import QuestsPage from './pages/QuestsPage';
 import RegisterPage from './pages/RegisterPage';
@@ -26,6 +28,8 @@ function AppRoutes() {
           <Route element={<AppShell />}>
             <Route path="/status" element={<StatusPage />} />
             <Route path="/quests" element={<QuestsPage />} />
+            <Route path="/dungeon" element={<DungeonPage />} />
+            <Route path="/guild" element={<GuildPage />} />
             <Route path="/system" element={<SystemPage />} />
           </Route>
         </Route>

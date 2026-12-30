@@ -51,6 +51,7 @@ test('prompt builder includes only goal, time, level, and recent quest titles', 
   assert.match(prompt, /Available Time: 90 minutes/);
   assert.match(prompt, /Goal: Build REST API/);
   assert.match(prompt, /Solve 2 DP problems \| Read 10 pages/);
+  assert.match(prompt, /break it down into small, sequential/i);
   assert.equal(prompt.includes('@'), false);
   assert.equal(prompt.toLowerCase().includes('password'), false);
 });

@@ -1,9 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../api/client';
-import { fetchStatus } from '../api/status';
+import { createRecoveryQuest } from '../api/quests';
+import { fetchStatus, updateStatusSettings } from '../api/status';
 import LevelUpBanner from '../components/LevelUpBanner';
+import RewardsShopPanel from '../components/RewardsShopPanel';
+import SkillTreePanel from '../components/SkillTreePanel';
 import SystemPanel from '../components/SystemPanel';
+import TitlesPanel from '../components/TitlesPanel';
+import WeeklyReportPanel from '../components/WeeklyReportPanel';
 import { useAuth } from '../context/AuthContext';
+
+const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
 
 function formatLogTimestamp(isoDate) {
   if (!isoDate) return '';
@@ -19,9 +35,13 @@ function formatLogTimestamp(isoDate) {
 
 export default function StatusPage() {
   const { user, levelUpNotice, setUserData, dismissLevelUp } = useAuth();
+  const navigate = useNavigate();
   const [recentXpLogs, setRecentXpLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [settingsError, setSettingsError] = useState('');
+  const [savingRestDay, setSavingRestDay] = useState(false);
+  const [creatingRecovery, setCreatingRecovery] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -51,7 +71,40 @@ export default function StatusPage() {
   const longestStreak = user?.streak?.longest ?? 0;
   const completedToday = Boolean(user?.streak?.completedToday);
   const streakAtRisk = Boolean(user?.streak?.atRisk);
+  const isRestDayToday = Boolean(user?.streak?.isRestDayToday);
+  const recoveryAvailable = Boolean(user?.streak?.recoveryAvailable);
+  const recoverableStreak = user?.streak?.recoverableStreak ?? 0;
+  const restDay = user?.streak?.restDay ?? null;
+  const restDayCanChange = user?.streak?.restDayCanChange ?? true;
   const bossesDefeated = user?.bossesDefeated ?? 0;
+
+  async function handleRestDayChange(event) {
+    const val = event.target.value;
+    const nextRestDay = val === '' ? null : Number(val);
+    try {
+      setSettingsError('');
+      setSavingRestDay(true);
+      const updatedUser = await updateStatusSettings({ restDay: nextRestDay });
+      setUserData(updatedUser);
+    } catch (err) {
+      setSettingsError(extractErrorMessage(err, 'Unable to update rest day.'));
+    } finally {
+      setSavingRestDay(false);
+    }
+  }
+
+  async function handleAcceptRecovery() {
+    try {
+      setSettingsError('');
+      setCreatingRecovery(true);
+      await createRecoveryQuest();
+      navigate('/quests');
+    } catch (err) {
+      setSettingsError(extractErrorMessage(err, 'Unable to start recovery quest.'));
+    } finally {
+      setCreatingRecovery(false);
+    }
+  }
 
   const statList = [
     { key: 'coding', label: 'Coding', value: user?.stats?.coding ?? 0 },
@@ -81,7 +134,11 @@ export default function StatusPage() {
 
       <SystemPanel
         title="Status Window"
-        subtitle={user?.username ? `HUNTER // ${user.username}` : 'LIVE DATABASE PROFILE'}
+        subtitle={
+          user?.username
+            ? `HUNTER // ${user.username}${user.equippedTitle ? ` — [${user.equippedTitle}]` : ''}`
+            : 'LIVE DATABASE PROFILE'
+        }
         badge={
           <span className="rounded-lg border border-sys-gold/60 bg-sys-gold/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-sys-gold">
             Rank {user?.rank ?? 'E'}
@@ -103,12 +160,16 @@ export default function StatusPage() {
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-          <div className="flex items-center justify-between rounded-lg border border-sys-border/50 bg-sys-bg/60 px-3 py-2">
-            <span className="uppercase tracking-wider text-sys-muted">Best Streak</span>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+          <div className="flex items-center justify-between rounded-lg border border-sys-border/50 bg-sys-bg/60 px-2.5 py-2">
+            <span className="uppercase tracking-wider text-sys-muted">Coins</span>
+            <span className="font-bold text-sys-gold">{user?.coins ?? 0}</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-sys-border/50 bg-sys-bg/60 px-2.5 py-2">
+            <span className="uppercase tracking-wider text-sys-muted">Best</span>
             <span className="font-bold text-sys-gold">{longestStreak}d</span>
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-sys-boss/40 bg-sys-boss/10 px-3 py-2">
+          <div className="flex items-center justify-between rounded-lg border border-sys-boss/40 bg-sys-boss/10 px-2.5 py-2">
             <span className="uppercase tracking-wider text-sys-boss">Bosses</span>
             <span className="font-bold text-sys-boss">{bossesDefeated}</span>
           </div>
@@ -117,10 +178,69 @@ export default function StatusPage() {
         <p className="mt-2.5 text-xs font-medium text-sys-muted">
           {completedToday
             ? 'Daily streak secured for today.'
-            : streakAtRisk
-              ? 'Complete 1 quest today to extend your streak.'
-              : 'Complete any quest to start a daily streak.'}
+            : isRestDayToday
+              ? 'Scheduled weekly rest day — your streak is protected today.'
+              : streakAtRisk
+                ? 'Complete at least 1 daily quest today to extend your streak.'
+                : 'Complete 1 daily quest today to build your streak.'}
         </p>
+
+        {recoveryAvailable && (
+          <div className="mt-3 rounded-lg border border-sys-gold/60 bg-sys-gold/10 p-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-sys-gold">
+              Streak Break Detected (No XP Lost)
+            </p>
+            <p className="mt-1 text-xs text-sys-text">
+              Accept an easy recovery quest today to restore your {recoverableStreak}d streak.
+            </p>
+            <button
+              type="button"
+              disabled={creatingRecovery}
+              onClick={handleAcceptRecovery}
+              className="system-btn mt-2.5 w-full border border-sys-gold bg-sys-gold/20 px-3 text-xs uppercase text-sys-gold hover:bg-sys-gold/30 disabled:opacity-60"
+            >
+              {creatingRecovery ? 'Issuing Recovery Quest...' : 'Accept Easy Recovery Quest'}
+            </button>
+          </div>
+        )}
+
+        <div className="mt-3 rounded-lg border border-sys-border/50 bg-sys-bg/60 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="rest-day-select"
+              className="text-xs font-bold uppercase tracking-wider text-sys-heading"
+            >
+              Weekly Rest Day
+            </label>
+            <span className="text-[11px] text-sys-muted">
+              {user?.timezone || 'UTC'}
+            </span>
+          </div>
+          <select
+            id="rest-day-select"
+            value={restDay === null ? '' : String(restDay)}
+            disabled={savingRestDay || (!restDayCanChange && restDay !== null)}
+            onChange={handleRestDayChange}
+            className="mt-1.5 min-h-[44px] w-full rounded-[10px] border border-sys-border bg-sys-bg px-3 text-sm text-sys-text focus:border-sys-accent focus:outline-none disabled:opacity-60"
+          >
+            <option value="">No rest day selected</option>
+            {WEEKDAY_NAMES.map((dayName, idx) => (
+              <option key={dayName} value={idx}>
+                {dayName}
+              </option>
+            ))}
+          </select>
+          {!restDayCanChange && restDay !== null && (
+            <p className="mt-1 text-[11px] text-sys-muted">
+              Rest day can be changed once every 7 days.
+            </p>
+          )}
+          {settingsError && (
+            <p role="alert" className="mt-1.5 text-xs text-sys-boss">
+              {settingsError}
+            </p>
+          )}
+        </div>
 
         <div className="mt-4">
           <div className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider">
@@ -166,6 +286,14 @@ export default function StatusPage() {
           })}
         </div>
       </SystemPanel>
+
+      <TitlesPanel />
+
+      <RewardsShopPanel />
+
+      <SkillTreePanel skillTree={user?.skillTree} />
+
+      <WeeklyReportPanel />
 
       <SystemPanel title="Recent XP Gains" subtitle="SYSTEM LOG">
         {loading ? (

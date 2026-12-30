@@ -36,3 +36,8 @@ export async function strikeBossQuest(id, damage = 25) {
   const { data } = await api.post(`/quests/${id}/strike`, { damage });
   return data;
 }
+
+export async function createRecoveryQuest() {
+  const { data } = await api.post('/quests/recovery');
+  return data.quest;
+}

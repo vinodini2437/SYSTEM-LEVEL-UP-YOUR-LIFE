@@ -7,6 +7,7 @@ import {
   getDefaultBossHp,
   getXpForDifficulty,
 } from '../constants/quests.js';
+import { normalizeSkillTag } from './skills.js';
 
 export function createHttpError(statusCode, message) {
   const error = new Error(message);
@@ -90,6 +91,19 @@ export function parseQuestPayload(body, { partial = false } = {}) {
     data.dueDate = parseDueDate(body.dueDate);
   } else if (!partial) {
     data.dueDate = null;
+  }
+
+  if (body.skill !== undefined) {
+    const normalizedSkill = normalizeSkillTag(body.skill);
+    if (normalizedSkill === undefined) {
+      throw createHttpError(
+        400,
+        'Skill must be JavaScript, React, Node, Express, or MongoDB'
+      );
+    }
+    data.skill = normalizedSkill;
+  } else if (!partial) {
+    data.skill = null;
   }
 
   if (partial && Object.keys(data).length === 0) {

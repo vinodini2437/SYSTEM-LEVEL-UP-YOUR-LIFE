@@ -32,7 +32,12 @@ export function useNativeCapabilities() {
         }
 
         const currentPath = pathnameRef.current;
-        if (currentPath === '/quests' || currentPath === '/system') {
+        if (
+          currentPath === '/quests' ||
+          currentPath === '/dungeon' ||
+          currentPath === '/guild' ||
+          currentPath === '/system'
+        ) {
           navigate('/status', { replace: true });
           return;
         }

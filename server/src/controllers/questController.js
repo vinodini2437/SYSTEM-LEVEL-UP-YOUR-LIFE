@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { getDefaultBossHp } from '../constants/quests.js';
+import { getDefaultBossHp, getXpForDifficulty } from '../constants/quests.js';
 import { Quest, formatQuest } from '../models/Quest.js';
-import { formatUser } from '../models/User.js';
-import { formatXpLog } from '../models/XpLog.js';
+import { User, formatUser } from '../models/User.js';
+import { XpLog, formatXpLog } from '../models/XpLog.js';
 import {
   completeQuestWithXp,
   strikeBossQuestWithXp,
@@ -13,6 +13,9 @@ import {
   parseQuestFilters,
   parseQuestPayload,
 } from '../utils/questInput.js';
+import { getEffectiveStreak } from '../utils/streaks.js';
+import { getUnlockedSkills } from '../utils/skills.js';
+import { getWeekKeyInTimeZone, normalizeTimeZone } from '../utils/timezone.js';
 
 function assertValidObjectId(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -20,16 +23,67 @@ function assertValidObjectId(id) {
   }
 }
 
+async function getUserTimeZoneAndSkills(userId) {
+  const user = await User.findById(userId).select('timezone skillProgress');
+  return {
+    timeZone: normalizeTimeZone(user?.timezone),
+    unlockedSkills: getUnlockedSkills(user?.skillProgress),
+  };
+}
+
+function assertSkillUnlocked(skill, unlockedSkills) {
+  if (skill && !unlockedSkills.includes(skill)) {
+    throw createHttpError(
+      403,
+      `Skill "${skill}" is locked. Complete 5 quests in the previous skill to unlock it.`
+    );
+  }
+}
+
+async function assertWeeklyBossAvailable(userId, timeZone, excludeQuestId = null) {
+  const weekKey = getWeekKeyInTimeZone(new Date(), timeZone);
+  const questQuery = { userId, type: 'boss', weekKey };
+  if (excludeQuestId) {
+    questQuery._id = { $ne: excludeQuestId };
+  }
+
+  const [existingQuest, existingBossLog] = await Promise.all([
+    Quest.exists(questQuery),
+    XpLog.exists({ userId, questType: 'boss', rewardWeekKey: weekKey }),
+  ]);
+
+  if (existingQuest || existingBossLog) {
+    throw createHttpError(409, 'Only one boss quest is allowed per week');
+  }
+
+  return weekKey;
+}
+
 export async function listQuests(req, res, next) {
   try {
     const filters = parseQuestFilters(req.query);
-    const quests = await Quest.find({
-      userId: req.userId,
-      ...filters,
-    }).sort({ status: -1, createdAt: -1 });
+    const { timeZone } = await getUserTimeZoneAndSkills(req.userId);
+    const dbQuery = { userId: req.userId };
+    if (filters.type) {
+      dbQuery.type = filters.type;
+    }
+
+    const quests = await Quest.find(dbQuery).sort({ createdAt: -1 });
+    let formatted = quests.map((q) => formatQuest(q, timeZone));
+
+    if (filters.status) {
+      formatted = formatted.filter((q) => q.status === filters.status);
+    }
+
+    formatted.sort((a, b) => {
+      if (a.status !== b.status) {
+        return a.status === 'pending' ? -1 : 1;
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
 
     return res.status(200).json({
-      quests: quests.map(formatQuest),
+      quests: formatted,
     });
   } catch (err) {
     return next(err);
@@ -39,6 +93,14 @@ export async function listQuests(req, res, next) {
 export async function createQuest(req, res, next) {
   try {
     const data = parseQuestPayload(req.body, { partial: false });
+    const { timeZone, unlockedSkills } = await getUserTimeZoneAndSkills(req.userId);
+
+    assertSkillUnlocked(data.skill, unlockedSkills);
+
+    if (data.type === 'boss') {
+      data.weekKey = await assertWeeklyBossAvailable(req.userId, timeZone);
+    }
+
     const quest = await Quest.create({
       ...data,
       userId: req.userId,
@@ -47,7 +109,52 @@ export async function createQuest(req, res, next) {
     });
 
     return res.status(201).json({
-      quest: formatQuest(quest),
+      quest: formatQuest(quest, timeZone),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function createRecoveryQuest(req, res, next) {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) {
+      throw createHttpError(404, 'User not found');
+    }
+
+    const timeZone = normalizeTimeZone(user.timezone);
+    const effective = getEffectiveStreak(user.streak, new Date(), timeZone);
+    if (!effective.recoveryAvailable) {
+      throw createHttpError(400, 'Streak recovery quest is not currently available');
+    }
+
+    const existingPending = await Quest.findOne({
+      userId: req.userId,
+      isRecovery: true,
+      status: 'pending',
+    });
+    if (existingPending) {
+      return res.status(200).json({
+        quest: formatQuest(existingPending, timeZone),
+      });
+    }
+
+    const quest = await Quest.create({
+      userId: req.userId,
+      title: 'Streak Recovery: Quick 10-Minute Reset',
+      description:
+        'Complete this easy recovery quest today to restore your streak without losing XP.',
+      type: 'daily',
+      difficulty: 'E',
+      stat: 'discipline',
+      xpReward: getXpForDifficulty('E'),
+      status: 'pending',
+      isRecovery: true,
+    });
+
+    return res.status(201).json({
+      quest: formatQuest(quest, timeZone),
     });
   } catch (err) {
     return next(err);
@@ -58,6 +165,11 @@ export async function updateQuest(req, res, next) {
   try {
     assertValidObjectId(req.params.id);
     const updates = parseQuestPayload(req.body, { partial: true });
+    const { timeZone, unlockedSkills } = await getUserTimeZoneAndSkills(req.userId);
+
+    if (updates.skill) {
+      assertSkillUnlocked(updates.skill, unlockedSkills);
+    }
 
     const existing = await Quest.findOne({
       _id: req.params.id,
@@ -74,6 +186,11 @@ export async function updateQuest(req, res, next) {
     if (nextType === 'boss') {
       const nextMaxHp = getDefaultBossHp(nextDifficulty);
       if (existing.type !== 'boss') {
+        updates.weekKey = await assertWeeklyBossAvailable(
+          req.userId,
+          timeZone,
+          existing._id
+        );
         updates.bossMaxHp = nextMaxHp;
         updates.bossCurrentHp = existing.status === 'done' ? 0 : nextMaxHp;
       } else if (updates.difficulty && existing.status === 'pending') {
@@ -83,6 +200,7 @@ export async function updateQuest(req, res, next) {
     } else if (existing.type === 'boss') {
       updates.bossMaxHp = null;
       updates.bossCurrentHp = null;
+      updates.weekKey = null;
     }
 
     const quest = await Quest.findOneAndUpdate(
@@ -92,7 +210,7 @@ export async function updateQuest(req, res, next) {
     );
 
     return res.status(200).json({
-      quest: formatQuest(quest),
+      quest: formatQuest(quest, timeZone),
     });
   } catch (err) {
     return next(err);
@@ -130,8 +248,10 @@ export async function completeQuest(req, res, next) {
       userId: req.userId,
     });
 
+    const timeZone = normalizeTimeZone(result.user.timezone);
+
     return res.status(200).json({
-      quest: formatQuest(result.quest),
+      quest: formatQuest(result.quest, timeZone),
       user: formatUser(result.user),
       xpLog: formatXpLog(result.xpLog),
       previousLevel: result.previousLevel,
@@ -154,10 +274,14 @@ export async function strikeBossQuest(req, res, next) {
       damage,
     });
 
+    const timeZone = result.user
+      ? normalizeTimeZone(result.user.timezone)
+      : (await getUserTimeZoneAndSkills(req.userId)).timeZone;
+
     return res.status(200).json({
       defeated: result.defeated,
       damageDealt: result.damageDealt,
-      quest: formatQuest(result.quest),
+      quest: formatQuest(result.quest, timeZone),
       user: result.user ? formatUser(result.user) : null,
       xpLog: result.xpLog ? formatXpLog(result.xpLog) : null,
       previousLevel: result.previousLevel,
