@@ -195,7 +195,7 @@ test('handles AI API failures, rate-limit errors, and timeouts cleanly', async (
   const slowClient = {
     models: {
       generateContent() {
-        return new Promise(() => {});
+        return new Promise(() => { });
       },
     },
   };
